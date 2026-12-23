@@ -1,12 +1,13 @@
 "use client";
 import dynamic from "next/dynamic";
 import { useEffect, useMemo, useRef } from "react";
-import { COLUMNS, Ground, Quake, Quality, Soil } from "@/lib/building";
+import { Column, Ground, Quake, Quality, Soil } from "@/lib/building";
 import { FailureEvent } from "@/lib/engine";
 import { RUNS } from "@/lib/risk";
 import { LEVELS, useSim, View } from "@/lib/store";
 import { restoreLang, Text, useLang, useText } from "@/lib/text";
 import { exaggerationOf } from "@/lib/sway";
+import Mine from "./Mine";
 
 const Scene = dynamic(() => import("./Scene"), { ssr: false, loading: Loading });
 
@@ -17,7 +18,10 @@ function Loading() {
 export default function Stage() {
   const t = useText();
   const lang = useLang((s) => s.lang), setLang = useLang((s) => s.setLang);
-  useEffect(restoreLang, []);
+  useEffect(() => {
+    restoreLang();
+    useSim.getState().restore();
+  }, []);
   return (
     <section className="stage" aria-label={t.title}>
       <div className="canvas"><Scene /></div>
@@ -27,6 +31,7 @@ export default function Stage() {
           <button lang={lang === "en" ? "bn" : "en"} aria-label={t.switchLabel} onClick={() => setLang(lang === "en" ? "bn" : "en")}>{t.switchTo}</button>
         </div>
         <h1>{t.title}</h1>
+        <Mine />
       </header>
       <Views />
       <Panel />
@@ -71,6 +76,8 @@ function Choice<T extends string | number>({ label, value, options, onPick }: { 
 function Panel() {
   const t = useText();
   const c = useSim((s) => s.config), set = useSim((s) => s.set);
+  // Five choices that include the present height.
+  const lowest = c.floors < 4 ? 2 : c.floors > 8 ? 8 : 4, storeys = [0, 1, 2, 3, 4].map((n) => n + lowest);
   const level = LEVELS.findIndex((l) => l.pga === c.pga);
   return (
     <aside className="panel" aria-label={t.settings}>
@@ -83,7 +90,7 @@ function Panel() {
       <Choice<Ground> label={t.groundFloor} value={c.ground} onPick={(ground) => set({ ground })} options={(["parking", "shops", "walled"] as Ground[]).map((g) => [g, t.ground[g]])} />
       <Choice<Quality> label={t.construction} value={c.quality} onPick={(quality) => set({ quality })} options={(["weak", "typical", "strong"] as Quality[]).map((q) => [q, t.quality[q]])} />
       <Choice<Soil> label={t.land} value={c.soil} onPick={(soil) => set({ soil })} options={(["firm", "filled"] as Soil[]).map((g) => [g, t.soil[g]])} />
-      <Choice<number> label={t.storeys} value={c.floors} onPick={(floors) => set({ floors })} options={[4, 5, 6, 7, 8].map((n) => [n, t.num(n)])} />
+      <Choice<number> label={t.storeys} value={c.floors} onPick={(floors) => set({ floors })} options={storeys.map((n) => [n, t.num(n)])} />
       <Odds />
     </aside>
   );
@@ -109,7 +116,7 @@ function Odds() {
   );
 }
 
-function describe(x: Text, events: FailureEvent[], t: number, playing: boolean, over: boolean, collapsed: boolean) {
+function describe(x: Text, columns: Column[], events: FailureEvent[], t: number, playing: boolean, over: boolean, collapsed: boolean) {
   if (t <= 0 && !playing) return x.still;
   const past = events.filter((e) => e.t <= t);
   const big = past.find((e) => e.kind === "collapse");
@@ -117,7 +124,7 @@ function describe(x: Text, events: FailureEvent[], t: number, playing: boolean, 
   if (over && !collapsed) return past.length ? x.standingDamaged : x.standingFine;
   const last = past[past.length - 1];
   if (!last) return x.swaying;
-  if (last.kind === "column") return x.columnGoing(last.storey + 1, COLUMNS[+last.id]);
+  if (last.kind === "column") return x.columnGoing(last.storey + 1, columns[+last.id]);
   if (last.kind === "parapet") return x.railing;
   if (last.kind === "tank") return x.tank;
   if (last.kind === "head") return x.head;
@@ -175,7 +182,7 @@ function Timeline() {
 
   return (
     <div className="timeline">
-      <p className="status" aria-live="polite">{result && describe(t, result.events, time, playing, over, !!result.collapse)}</p>
+      <p className="status" aria-live="polite">{result && describe(t, result.config.plan.columns, result.events, time, playing, over, !!result.collapse)}</p>
       <div className="track">
         <canvas ref={canvas} aria-hidden />
         <input type="range" id="time" aria-label={t.timeLabel} aria-valuetext={t.seconds(time)} min={0} max={total} step={0.1} value={Math.min(time, total)} onChange={(e) => seek(Math.min(+e.target.value, limit))} />

@@ -1,5 +1,5 @@
 import {
-  BEAM_DEPTH, CENTRE, COLUMNS, Config, DEPTH, Quality, SLAB, STOREY, WIDTH, Wall, wallLength, wallsFor,
+  BEAM_DEPTH, Config, Quality, SLAB, Wall, wallLength, wallsFor,
 } from "./building";
 import { DT, G, gaussian, groundMotion, random } from "./motion";
 
@@ -39,7 +39,6 @@ const FY = 415;
 export const WALL_CRACK = 0.0012;
 export const WALL_PEAK = 0.0035;
 export const WALL_FALL = 0.0104;
-const CLEAR = STOREY - BEAM_DEPTH;
 /** A column keeps some grip on the weight above after its sideways strength has gone. */
 const GRAVITY_RESERVE = 1.5;
 
@@ -156,13 +155,13 @@ export interface Frames {
 }
 
 /** Column bending and shear strength, using the simplified JBDPA formulas that Bangladesh's own seismic manual builds on. */
-function columnStrength(b: number, depth: number, axial: number, m: { fc: number; steel: number; ties: number }) {
+function columnStrength(b: number, depth: number, axial: number, clear: number, m: { fc: number; steel: number; ties: number }) {
   const B = b * 1000, D = depth * 1000, d = D - 50;
   const N = Math.min(axial, 0.75 * B * D * m.fc);
   const tension = (m.steel * B * D) / 3;
   const moment = 0.8 * tension * FY * D + 0.5 * N * D * (1 - N / (B * D * m.fc));
-  const bending = (2 * moment) / (CLEAR * 1000);
-  const ratio = Math.min(3, Math.max(1, (CLEAR * 1000) / 2 / d));
+  const bending = (2 * moment) / (clear * 1000);
+  const ratio = Math.min(3, Math.max(1, (clear * 1000) / 2 / d));
   const pt = (100 * tension) / (B * D);
   const shear =
     ((0.053 * Math.pow(pt, 0.23) * (18 + m.fc)) / (ratio + 0.12) + 0.85 * Math.sqrt(m.ties * 275) + 0.1 * Math.min(N / (B * D), 8)) * B * 0.8 * D;
@@ -171,17 +170,19 @@ function columnStrength(b: number, depth: number, axial: number, m: { fc: number
 
 function floorWeight(cfg: Config, storey: number) {
   // Weight lumped at the ceiling of `storey`, in newtons.
-  const area = WIDTH * DEPTH;
+  const { width, depth, storey: height } = cfg.plan;
+  const area = width * depth, clear = height - BEAM_DEPTH;
   const slab = SLAB * 24000 + 1400 + 1200;
   const roof = storey === cfg.floors - 1;
   const live = roof ? 1000 : 600;
   const walls = (s: number) =>
-    wallsFor(cfg.ground, s).reduce((sum, w) => {
+    wallsFor(cfg, s).reduce((sum, w) => {
       const open = w.openings.reduce((o, p) => o + p.width * (p.head - p.sill), 0);
-      return sum + (wallLength(w) * CLEAR - open) * w.thickness * 18000;
+      return sum + (wallLength(w) * clear - open) * w.thickness * 18000;
     }, 0);
-  const above = roof ? 90000 : walls(storey + 1) / 2;
-  const columns = COLUMNS.reduce((sum, c) => sum + c.bx * c.bz * STOREY * 24000, 0);
+  // Railing, stair head and tanks: 90 kN on the sample building, in step with its outline.
+  const above = roof ? (90000 * (width + depth)) / 25.2 : walls(storey + 1) / 2;
+  const columns = cfg.plan.columns.reduce((sum, c) => sum + c.bx * c.bz * height * 24000, 0);
   return area * (slab + live) + walls(storey) / 2 + above + columns;
 }
 
@@ -194,10 +195,10 @@ const PASSED_ON = 0.2;
  * crushing its brick, less the damage it already has. After the energy balance used in progressive
  * collapse studies.
  */
-function crushedBy(first: number, above: number[], absorb: number[], rand: () => number) {
+function crushedBy(height: number, first: number, above: number[], absorb: number[], rand: () => number) {
   const list = [first];
   const goes = (load: number, s: number) =>
-    PASSED_ON * load * 0.7 * STOREY * (1 + 0.25 * (list.length - 1)) > absorb[s] * Math.exp(0.35 * gaussian(rand));
+    PASSED_ON * load * 0.7 * height * (1 + 0.25 * (list.length - 1)) > absorb[s] * Math.exp(0.35 * gaussian(rand));
   for (let s = first - 1; s >= 0 && goes(above[s + 1], s); s--) list.push(s);
   for (let s = first + 1; s < above.length && goes(above[s], s); s++) list.push(s);
   return list;
@@ -205,6 +206,8 @@ function crushedBy(first: number, above: number[], absorb: number[], rand: () =>
 
 export function* analyse(cfg: Config, record: boolean): Generator<void, Result> {
   const { floors: n, quality } = cfg;
+  const { width, depth, storey: height, columns: plan } = cfg.plan;
+  const clear = height - BEAM_DEPTH, middle = { x: width / 2, z: depth / 2 };
   const mat = MATERIAL[quality];
   const rand = random(cfg.seed * 104729 + 17);
   const spread = (beta: number) => Math.exp(beta * gaussian(rand));
@@ -213,7 +216,7 @@ export function* analyse(cfg: Config, record: boolean): Generator<void, Result> 
   const weights = Array.from({ length: n }, (_, s) => floorWeight(cfg, s));
   const above = weights.map((_, s) => weights.slice(s).reduce((a, b) => a + b, 0));
   const mass = weights.map((w) => w / G);
-  const inertia = mass.map((m) => (m * (WIDTH ** 2 + DEPTH ** 2)) / 12);
+  const inertia = mass.map((m) => (m * (width ** 2 + depth ** 2)) / 12);
 
   const columns: ColumnState[][] = [];
   const walls: WallState[][] = [];
@@ -225,18 +228,18 @@ export function* analyse(cfg: Config, record: boolean): Generator<void, Result> 
     const own = { fc: mat.fc * spread(mat.batch), steel: mat.steel * (s >= n / 2 ? mat.splice : 1), ties: mat.ties };
     const E = 0.75 * 4700 * Math.sqrt(own.fc) * 1e6;
     columns.push(
-      COLUMNS.map((c) => {
+      plan.map((c) => {
         const axial = above[s] * c.share;
         const one = (b: number, d: number) => {
-          const cap = columnStrength(b, d, axial, own);
-          const k = (12 * 0.4 * E * (b * d ** 3)) / 12 / CLEAR ** 3;
+          const cap = columnStrength(b, d, axial, clear, own);
+          const k = (12 * 0.4 * E * (b * d ** 3)) / 12 / clear ** 3;
           return { ...cap, k };
         };
         const alongX = one(c.bz, c.bx);
         const alongZ = one(c.bx, c.bz);
         const brittle = alongX.brittle || alongZ.brittle;
         // Heavily loaded and shear-weak columns let go sooner.
-        const loss = GRAVITY_RESERVE * mat.loss * (brittle ? 0.75 : 1) * Math.max(0.6, 1.15 - 0.4 * alongX.axial) * spread(0.15) * STOREY;
+        const loss = GRAVITY_RESERVE * mat.loss * (brittle ? 0.75 : 1) * Math.max(0.6, 1.15 - 0.4 * alongX.axial) * spread(0.15) * height;
         const make = (o: { k: number; strength: number }) => {
           const fy = o.strength * builder * spread(0.1);
           const dy = fy / o.k;
@@ -245,24 +248,24 @@ export function* analyse(cfg: Config, record: boolean): Generator<void, Result> 
         const x = make(alongX), z = make(alongZ);
         kx += x.k;
         kz += z.k;
-        kr += x.k * (c.z - CENTRE.z) ** 2 + z.k * (c.x - CENTRE.x) ** 2;
-        return { x, z, dx: c.x - CENTRE.x, dz: c.z - CENTRE.z, loss, worst: 0, lost: false, share: c.share };
+        kr += x.k * (c.z - middle.z) ** 2 + z.k * (c.x - middle.x) ** 2;
+        return { x, z, dx: c.x - middle.x, dz: c.z - middle.z, loss, worst: 0, lost: false, share: c.share };
       }),
     );
     damping.push({ x: kx, z: kz, r: kr });
     walls.push(
-      wallsFor(cfg.ground, s).map((wall) => {
+      wallsFor(cfg, s).map((wall) => {
         const length = wallLength(wall);
         const open = wall.openings.reduce((o, p) => o + p.width * (p.kind === "window" ? 0.8 : 1.1), 0);
         const solid = Math.max(0.05, 1 - (1.1 * open) / length);
         const strength = mat.brick * 1e6 * length * wall.thickness * solid * spread(0.2);
-        const k = (strength * 0.7) / (WALL_CRACK * STOREY);
-        const sp = spring(k, strength * 0.7, strength, WALL_PEAK * STOREY, WALL_PEAK * STOREY * 1.2, WALL_FALL * STOREY, 0.08);
+        const k = (strength * 0.7) / (WALL_CRACK * height);
+        const sp = spring(k, strength * 0.7, strength, WALL_PEAK * height, WALL_PEAK * height * 1.2, WALL_FALL * height, 0.08);
         const along = Math.abs(wall.x2 - wall.x1) > Math.abs(wall.z2 - wall.z1) ? "x" : "z";
         if (along === "z") kz += k;
         return {
-          wall, s: sp, along, dx: (wall.x1 + wall.x2) / 2 - CENTRE.x, dz: (wall.z1 + wall.z2) / 2 - CENTRE.z,
-          fall: WALL_FALL * spread(0.35), worst: 0, fallen: false, h: STOREY,
+          wall, s: sp, along, dx: (wall.x1 + wall.x2) / 2 - middle.x, dz: (wall.z1 + wall.z2) / 2 - middle.z,
+          fall: WALL_FALL * spread(0.35), worst: 0, fallen: false, h: height,
           // A thin wall tips more easily than a thick one, and openings leave less to hold it.
           topple: mat.topple * (wall.thickness > 0.2 ? 1.7 : 1) * (0.6 + 0.4 * solid) * spread(0.3) * G, push: 0,
         } as WallState;
@@ -301,7 +304,7 @@ export function* analyse(cfg: Config, record: boolean): Generator<void, Result> 
         dt: DT * stride, count, wallOffset, wallCount,
         ground: new Float32Array(count),
         move: new Float32Array(count * n * 3),
-        column: new Float32Array(count * n * COLUMNS.length),
+        column: new Float32Array(count * n * plan.length),
         wall: new Float32Array(count * wallCount),
       }
     : undefined;
@@ -338,7 +341,7 @@ export function* analyse(cfg: Config, record: boolean): Generator<void, Result> 
         const reach = Math.hypot(cx, cz);
         if (reach > col.worst) {
           col.worst = reach;
-          if (reach > drift[s] * STOREY) drift[s] = reach / STOREY;
+          if (reach > drift[s] * height) drift[s] = reach / height;
           if (reach > col.loss) {
             col.lost = true;
             col.x.dead = col.z.dead = true;
@@ -379,13 +382,13 @@ export function* analyse(cfg: Config, record: boolean): Generator<void, Result> 
       }
       shear[s] = Math.max(shear[s], Math.hypot(fx, fz));
       // The weight above leans the storey further over.
-      fx -= (above[s] / STOREY) * dx;
-      fz -= (above[s] / STOREY) * dz;
+      fx -= (above[s] / height) * dx;
+      fz -= (above[s] / height) * dz;
       sx[s] = fx;
       sz[s] = fz;
       sr[s] = fr;
-      if (lostShare > 0.5 || Math.hypot(dx, dz) > 0.08 * STOREY) {
-        const order = COLUMNS.map((c) => c.id).sort((a, b) => columns[s][b].worst / columns[s][b].loss - columns[s][a].worst / columns[s][a].loss);
+      if (lostShare > 0.5 || Math.hypot(dx, dz) > 0.08 * height) {
+        const order = plan.map((c) => c.id).sort((a, b) => columns[s][b].worst / columns[s][b].loss - columns[s][a].worst / columns[s][a].loss);
         collapse = { t, storey: s, order };
         events.push({ t, kind: "collapse", storey: s, id: "storey" });
         break;
@@ -424,7 +427,7 @@ export function* analyse(cfg: Config, record: boolean): Generator<void, Result> 
           frames.move[m] = ux[s];
           frames.move[m + 1] = uz[s];
           frames.move[m + 2] = ur[s];
-          columns[s].forEach((c, k) => (frames.column[(f * n + s) * COLUMNS.length + k] = Math.min(1, c.worst / c.loss)));
+          columns[s].forEach((c, k) => (frames.column[(f * n + s) * plan.length + k] = Math.min(1, c.worst / c.loss)));
           walls[s].forEach((w, k) => (frames.wall[f * wallCount + wallOffset[s] + k] = w.fallen ? 1 : Math.min(0.99, Math.max(w.worst / w.fall, w.push))));
         }
       }
@@ -444,15 +447,15 @@ export function* analyse(cfg: Config, record: boolean): Generator<void, Result> 
       let bend = 0, press = 0;
       for (const c of list) {
         const worn = 1 - 0.6 * Math.min(1, c.worst / c.loss);
-        bend += 2 * Math.PI * ((c.x.yield + c.z.yield) / 2) * (CLEAR / 2) * mat.tough * worn;
+        bend += 2 * Math.PI * ((c.x.yield + c.z.yield) / 2) * (clear / 2) * mat.tough * worn;
       }
       for (const w of walls[s]) if (!w.fallen) press += wallLength(w.wall) * w.wall.thickness * 3e6 * 0.02;
       return bend + press;
     });
-    crushed = crushedBy(collapse.storey, above, absorb, rand);
+    crushed = crushedBy(height, collapse.storey, above, absorb, rand);
     const fell = new Set(crushed);
     // The part that came down stops within about half a metre of rubble. The jolt fades floor by floor.
-    const jolt = ((0.7 * STOREY * 0.6) / 0.5) * spread(0.25) * (1 + 0.2 * (crushed.length - 1));
+    const jolt = ((0.7 * height * 0.6) / 0.5) * spread(0.25) * (1 + 0.2 * (crushed.length - 1));
     const lowest = Math.max(...crushed) + 1;
     const at = (floor: number) => jolt * 0.85 ** Math.max(0, floor - lowest);
     landing = {

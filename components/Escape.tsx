@@ -3,8 +3,6 @@ import { useState } from "react";
 import { useSim } from "@/lib/store";
 import { useText } from "@/lib/text";
 
-/** Stair length per storey for a 3.05 m rise with two short flights and a landing. */
-const PATH = 8;
 const SHAKE = 26;
 const PACES = [
   { id: "drill", speed: 0.47 },
@@ -13,10 +11,12 @@ const PACES = [
 
 export default function Escape() {
   const t = useText();
-  const floors = useSim((s) => s.config.floors);
-  const [from, setFrom] = useState(6);
+  const floors = useSim((s) => s.config.floors), storey = useSim((s) => s.config.plan.storey), home = useSim((s) => s.floor) + 1;
+  /** Stair length per storey: 8 m for a 3.05 m rise with two short flights and a landing. */
+  const PATH = (8 * storey) / 3.05;
+  const [from, setFrom] = useState<number | null>(null);
   const [pace, setPace] = useState<(typeof PACES)[number]["id"]>("older");
-  const level = Math.min(from, floors);
+  const level = Math.max(2, Math.min(from ?? home, floors));
   const speed = PACES.find((p) => p.id === pace)!.speed;
   const down = Math.round(((level - 1) * PATH) / speed);
   const up = Math.round(((floors - level + 1) * PATH) / speed);

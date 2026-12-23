@@ -1,6 +1,6 @@
 import { run } from "../lib/engine";
-import type { Config, Ground, Quality } from "../lib/building";
-const base: Config = { floors: 6, quality: "typical", ground: "parking", soil: "firm", quake: "fault", pga: 0.2, seed: 1 };
+import { Config, Ground, Quality, SAMPLE } from "../lib/building";
+const base: Config = { floors: 6, quality: "typical", ground: "parking", soil: "firm", quake: "fault", pga: 0.2, seed: 1, plan: SAMPLE };
 const N = 12;
 const t0 = performance.now();
 let bad = 0, runs = 0;

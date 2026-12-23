@@ -4,7 +4,7 @@ import { useRapier } from "@react-three/rapier";
 import type { RigidBody } from "@dimforge/rapier3d-compat";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
-import { COLUMNS, DEPTH, SLAB, STOREY, WIDTH } from "@/lib/building";
+import { SLAB } from "@/lib/building";
 import { FailureEvent, Result } from "@/lib/engine";
 import { random } from "@/lib/motion";
 import { buildParts, KIND, Part } from "@/lib/parts";
@@ -29,6 +29,7 @@ const TINT = new THREE.Color();
 export default function Building({ result }: { result: Result }) {
   const { rapier } = useRapier();
   const rebuild = useSim((s) => s.rebuild);
+  const { width, depth, storey: storeyHeight, columns } = result.config.plan;
   const parts = useMemo(() => buildParts(result.config), [result]);
 
   const model = useMemo(() => {
@@ -42,7 +43,7 @@ export default function Building({ result }: { result: Result }) {
         TINT.set(p.color);
         tint.set([TINT.r, TINT.g, TINT.b], k * 3);
         info[k * 2] = p.kind;
-        base[k] = p.storey * STOREY + p.y;
+        base[k] = p.storey * storeyHeight + p.y;
       });
       const g = geometry;
       g.setAttribute("aSize", new THREE.InstancedBufferAttribute(size, 3));
@@ -63,7 +64,7 @@ export default function Building({ result }: { result: Result }) {
     boxes.forEach((o, k) => (slots[o.i] = { mesh: box, index: k }));
     tubes.forEach((o, k) => (slots[o.i] = { mesh: tube, index: k }));
     return { box, tube, slots, firstSpare: boxes.length };
-  }, [parts]);
+  }, [parts, storeyHeight]);
 
   useEffect(() => () => {
     for (const m of [model.box, model.tube]) {
@@ -100,8 +101,8 @@ export default function Building({ result }: { result: Result }) {
       bodies.push(body);
       return body;
     };
-    fixed(WIDTH / 2, -0.5, DEPTH / 2, 60, 0.5, 60);
-    for (let s = 1; s <= n; s++) floorsUp[s] = fixed(WIDTH / 2, s * STOREY - SLAB / 2, DEPTH / 2, WIDTH / 2 + 0.1, SLAB / 2, DEPTH / 2 + 0.1);
+    fixed(width / 2, -0.5, depth / 2, 60, 0.5, 60);
+    for (let s = 1; s <= n; s++) floorsUp[s] = fixed(width / 2, s * storeyHeight - SLAB / 2, depth / 2, width / 2 + 0.1, SLAB / 2, depth / 2 + 0.1);
 
     const info = (i: number, damage: number) => {
       const { mesh, index } = model.slots[i];
@@ -222,9 +223,9 @@ export default function Building({ result }: { result: Result }) {
         const slab = slabOf(s);
         if (slab < 0 || gone[slab]) continue;
         const at = new THREE.Vector3().setFromMatrixPosition(matrix[slab]).applyMatrix4(inverse);
-        collider(at.x, at.y, at.z, WIDTH / 2 + 0.15, SLAB / 2, DEPTH / 2 + 0.15, 500);
+        collider(at.x, at.y, at.z, width / 2 + 0.15, SLAB / 2, depth / 2 + 0.15, 500);
         if (s < n && !result.crushed.slice(0, stage + 1).includes(s))
-          for (const c of COLUMNS) collider(at.x + c.x - WIDTH / 2, at.y + STOREY / 2, at.z + c.z - DEPTH / 2, c.bx / 2, STOREY / 2 - SLAB, c.bz / 2, 300);
+          for (const c of columns) collider(at.x + c.x - width / 2, at.y + storeyHeight / 2, at.z + c.z - depth / 2, c.bx / 2, storeyHeight / 2 - SLAB, c.bz / 2, 300);
       }
       bodies.push(body);
       const id = blocks.length;
@@ -237,7 +238,7 @@ export default function Building({ result }: { result: Result }) {
       });
     };
 
-    const slabOf = (level: number) => parts.findIndex((p) => p.storey === level - 1 && p.ceiling && p.sx > WIDTH && p.sz > DEPTH);
+    const slabOf = (level: number) => parts.findIndex((p) => p.storey === level - 1 && p.ceiling && p.sx > width && p.sz > depth);
     const rigid = (i: number) => {
       matrix[i].decompose(P, Q, S);
       return new THREE.Matrix4().compose(P, Q, new THREE.Vector3(1, 1, 1));
@@ -263,15 +264,15 @@ export default function Building({ result }: { result: Result }) {
           : p.wall >= 0 ? wallBreak.get(p.wall)! + (rand() - 0.5) * 0.12 : 0;
         crumpling.push({
           i, start: matrix[i].clone(), squash: attached, breakAt,
-          room: STOREY - SLAB - p.y, top: p.sy / 2,
+          room: storeyHeight - SLAB - p.y, top: p.sy / 2,
           shove: new THREE.Vector3(vel.x * 0.4 + p.out[0] * 1.5, 0, vel.z * 0.4 + p.out[1] * 1.5),
         });
       });
       for (const c of last) {
-        const col = COLUMNS[c];
-        props.push(fixed(col.x, storey * STOREY + (STOREY - SLAB) / 2 - 0.2, col.z, col.bx / 2, (STOREY - SLAB) / 2 - 0.2, col.bz / 2));
+        const col = columns[c];
+        props.push(fixed(col.x, storey * storeyHeight + (storeyHeight - SLAB) / 2 - 0.2, col.z, col.bx / 2, (storeyHeight - SLAB) / 2 - 0.2, col.bz / 2));
       }
-      for (let k = 0; k < 26; k++) dust.puff(rand() * WIDTH, Math.max(0.6, ceilingStart.elements[13] - 2.4 + rand() * 1.6), rand() < 0.5 ? -0.4 : DEPTH + 0.4, 1, 2.4, rand);
+      for (let k = 0; k < 26; k++) dust.puff(rand() * width, Math.max(0.6, ceilingStart.elements[13] - 2.4 + rand() * 1.6), rand() < 0.5 ? -0.4 : depth + 0.4, 1, 2.4, rand);
     };
 
     const lower = new THREE.Vector3(), upper = new THREE.Vector3(), lidPoint = new THREE.Vector3(), move = new THREE.Matrix4();
@@ -291,7 +292,7 @@ export default function Building({ result }: { result: Result }) {
           shatter(c.i, c.shove, true, lid);
           return false;
         }
-        const from = Math.max(0, p.y - p.sy / 2) / STOREY, to = Math.min(1, (p.y + p.sy / 2) / STOREY);
+        const from = Math.max(0, p.y - p.sy / 2) / storeyHeight, to = Math.min(1, (p.y + p.sy / 2) / storeyHeight);
         const at = (v: THREE.Vector3, k: number, share: number) => {
           v.set(e[12] + e[4] * k, e[13] + e[5] * k, e[14] + e[6] * k);
           lidPoint.copy(v).applyMatrix4(move);
@@ -305,7 +306,7 @@ export default function Building({ result }: { result: Result }) {
         // Outside walls bulge outwards as they are squeezed.
         const bulge = p.kind === KIND.column ? 0 : (1 - Math.min(1, height)) * 0.9;
         q[12] = lower.x + up.x / 2 + p.out[0] * bulge; q[13] = lower.y + up.y / 2; q[14] = lower.z + up.z / 2 + p.out[1] * bulge;
-        const squeezed = 1 - (p.sy / STOREY > 0.6 ? 1 : 0.9) * (1 - Math.min(1, up.y / Math.max(e[5], 0.01)));
+        const squeezed = 1 - (p.sy / storeyHeight > 0.6 ? 1 : 0.9) * (1 - Math.min(1, up.y / Math.max(e[5], 0.01)));
         if (p.kind === KIND.wall || p.kind === KIND.column) info(c.i, Math.min(1, 0.7 + (1 - squeezed) * 1.5));
         if (squeezed > c.breakAt && height < 1.35) {
           place(c.i, m);
@@ -332,8 +333,8 @@ export default function Building({ result }: { result: Result }) {
       // Lean towards the side whose columns went first.
       let lx = 0, lz = 0;
       c.order.slice(0, 5).forEach((k) => {
-        lx += COLUMNS[k].x - WIDTH / 2;
-        lz += COLUMNS[k].z - DEPTH / 2;
+        lx += columns[k].x - width / 2;
+        lz += columns[k].z - depth / 2;
       });
       const spin = new THREE.Vector3(lz, 0, -lx).multiplyScalar(0.005);
       crush(c.storey, vel);
@@ -427,23 +428,23 @@ export default function Building({ result }: { result: Result }) {
       const level = (l: number, k: number) => (l <= 0 ? 0 : frames.move[(f * n + l - 1) * 3 + k] * ex);
       parts.forEach((p, i) => {
         if (gone[i] || held[i] >= 0) return;
-        const s = p.storey, h = Math.min(1, Math.max(0, p.y / STOREY));
+        const s = p.storey, h = Math.min(1, Math.max(0, p.y / storeyHeight));
         const lo = Math.min(s, n), hi = Math.min(s + 1, n);
         const tb = level(lo, 2), tt = level(hi, 2);
         const twist = tb + (tt - tb) * h;
-        const rx = p.x - WIDTH / 2, rz = p.z - DEPTH / 2;
+        const rx = p.x - width / 2, rz = p.z - depth / 2;
         const bx = level(lo, 0) + tb * rz, bz = level(lo, 1) - tb * rx;
         const ax = level(hi, 0) + tt * rz - bx, az = level(hi, 1) - tt * rx - bz;
         const cs = Math.cos(twist), sn = Math.sin(twist);
-        const lean = p.ceiling ? 0 : 1 / STOREY;
+        const lean = p.ceiling ? 0 : 1 / storeyHeight;
         matrix[i].set(
           cs * p.sx, ax * lean * p.sy, sn * p.sz, p.x + bx + ax * (p.ceiling ? 1 : h),
-          0, p.sy, 0, s * STOREY + p.y,
+          0, p.sy, 0, s * storeyHeight + p.y,
           -sn * p.sx, az * lean * p.sy, cs * p.sz, p.z + bz + az * (p.ceiling ? 1 : h),
           0, 0, 0, 1,
         );
         place(i, matrix[i]);
-        if (p.column >= 0) info(i, t <= 0 ? 0 : frames.column[(f * n + s) * COLUMNS.length + p.column]);
+        if (p.column >= 0) info(i, t <= 0 ? 0 : frames.column[(f * n + s) * columns.length + p.column]);
         else if (p.wall >= 0 && p.kind === KIND.wall) info(i, t <= 0 ? 0 : frames.wall[f * frames.wallCount + frames.wallOffset[s] + p.wall]);
       });
     };
@@ -520,7 +521,7 @@ export default function Building({ result }: { result: Result }) {
     const s = useSim.getState();
     const dt = Math.min(delta, 0.05);
     const ease = 1 - Math.exp(-dt * 7);
-    const cut = s.view === "rooms" ? s.floor * STOREY + 1.25 : (result.config.floors + 2) * STOREY;
+    const cut = s.view === "rooms" ? s.floor * storeyHeight + 1.25 : (result.config.floors + 2) * storeyHeight;
     uniforms.uCut.value += (cut - uniforms.uCut.value) * ease;
     uniforms.uXray.value += ((s.view === "strain" ? 1 : 0) - uniforms.uXray.value) * ease;
     uniforms.uStrain.value += ((s.view === "strain" ? 1 : 0) - uniforms.uStrain.value) * ease;

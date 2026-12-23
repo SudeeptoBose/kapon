@@ -12,6 +12,7 @@ const browser = await chromium.launch({ executablePath: "/usr/bin/google-chrome"
 const page = await browser.newPage({ viewport: { width: +W, height: +H } });
 const errors = [];
 await page.addInitScript(() => { window.kaponTest = true; });
+if (process.env.DRAFT) await page.addInitScript((d) => localStorage.setItem("kapon-mine", d), process.env.DRAFT);
 page.on("response", (r) => r.status() >= 400 && console.log(r.status(), r.url()));
 page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
 page.on("pageerror", (e) => errors.push(String(e)));

@@ -26,7 +26,7 @@ export default function Why() {
                   <tr key={f}>
                     <td><span className="left"><b>{t.pga(+r.shake[f].toFixed(2))}</b><i style={{ width: `${(r.shake[f] / most) * 70}%` }} /></span></td>
                     <th scope="row">{f === n ? t.roof : t.level(f + 1, false)}</th>
-                    <td>{f < n && <span><i style={{ width: `${(r.shear[f] / heaviest) * 70}%` }} /><b>{t.tonnes(tonnes(r.shear[f]))}</b></span>}</td>
+                    <td>{f < n && <span><i style={{ width: `${(r.shear[f] / heaviest) * 52}%` }} /><b>{t.tonnes(tonnes(r.shear[f]))}</b></span>}</td>
                   </tr>
                 ))}
               </tbody>

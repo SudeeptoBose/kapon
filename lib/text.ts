@@ -1,13 +1,13 @@
 "use client";
 import { create } from "zustand";
-import type { Column, Ground, Quake, Quality, Soil } from "./building";
+import type { Column, Ground, Plan, Quake, Quality, Room, RoomKind, Soil } from "./building";
 import type { Band } from "./risk";
 import type { View } from "./store";
 
 export type Lang = "en" | "bn";
 
 /** Bangla digits when the page is in Bangla. */
-const bn = (v: number | string) => String(v).replace(/\d/g, (d) => "০১২৩৪৫৬৭৮৯"[+d]);
+export const bn = (v: number | string) => String(v).replace(/\d/g, (d) => "০১২৩৪৫৬৭৮৯"[+d]);
 
 const en = {
   num: (v: number | string) => String(v),
@@ -78,19 +78,19 @@ const en = {
   running: (n: number) => `Running ${n} test quakes…`,
   band: { lower: "lower risk", medium: "medium risk", higher: "higher risk" } as Record<Band, string>,
   planLabel: "Floor plan with each room coloured by risk", road: "Road side",
-  rooms: {
-    bed1: ["Bedroom 1", "Two outside walls with windows. Wardrobes can topple."],
-    bed2: ["Bedroom 2", "Two outside walls with windows. Wardrobes can topple."],
-    bed3: ["Bedroom 3", "Two outside walls with windows. Wardrobes can topple."],
-    living: ["Living room", "Large glass doors to the balcony on the road side."],
-    dining: ["Dining", "In the middle of the flat, away from outside walls, and it has a table to get under."],
-    bath1: ["Bathroom 1", "Small, with brick on all four sides, tiles and a mirror.", "Bath 1"],
-    bath2: ["Bathroom 2", "Small, with brick on all four sides, tiles and a mirror.", "Bath 2"],
-    bath3: ["Bathroom 3", "Small, with brick on all four sides, tiles and a mirror.", "Bath 3"],
-    store: ["Store", "Loaded shelves can empty onto you."],
-    kitchen: ["Kitchen", "Gas, hot oil and loaded shelves."],
-    stairs: ["Stairs and lift", "Falls and crushes on stairs hurt many people in November 2025. Never use the lift."],
-  } as Record<string, string[]>,
+  kinds: { bed: "Bedroom", living: "Living room", dining: "Dining", kitchen: "Kitchen", bath: "Bathroom", store: "Store", stairs: "Stairs and lift", other: "Other room" } as Record<RoomKind, string>,
+  short: { bed: "Bedroom", living: "Living", dining: "Dining", kitchen: "Kitchen", bath: "Bath", store: "Store", stairs: "Stairs", other: "Room" } as Record<RoomKind, string>,
+  note: (kind: RoomKind, outside: number, balcony: boolean) => {
+    const walls = outside === 0 ? "No outside walls." : outside === 1 ? "One outside wall with a window." : `${outside === 2 ? "Two" : outside === 3 ? "Three" : "Four"} outside walls with windows.`;
+    if (kind === "bed") return `${walls} Wardrobes can topple.`;
+    if (kind === "living") return balcony ? "Large glass doors to the balcony on the road side." : `${walls} Watch for a heavy TV and shelves.`;
+    if (kind === "dining") return outside === 0 ? "Away from outside walls, and it has a table to get under." : `${walls} It has a table to get under.`;
+    if (kind === "bath") return "Small, with brick on all sides, tiles and a mirror.";
+    if (kind === "store") return "Loaded shelves can empty onto you.";
+    if (kind === "kitchen") return "Gas, hot oil and loaded shelves.";
+    if (kind === "stairs") return "Falls and crushes on stairs hurt many people in November 2025. Never use the lift.";
+    return walls;
+  },
 
   escapeTitle: "Downstairs, roof, or stay where you are?",
   escapeLead: "The shaking ends long before most people could get out. Staying low under something sturdy takes about two seconds.",
@@ -113,13 +113,14 @@ const en = {
     ["While it shakes", [
       "Drop to your knees, get under a sturdy table and hold on. No table: crouch low, away from windows, and cover your head and neck.",
       "In bed, stay there and put a pillow over your head.",
-      "Stay off the stairs, the balcony, the roof and the lift.",
+      "Upstairs: stay off the stairs, the balcony, the roof and the lift.",
+      "On the ground floor: go out only if open ground is a few steps away and nothing can fall on you. Do not shelter among the columns of an open parking floor.",
     ]],
     ["When it stops", [
       "Put on shoes. Turn off the gas if you can reach it.",
       "Check the stairs, then walk down together. Do not run and do not use the lift.",
       "Go to open ground, clear of walls, railings and wires. Expect aftershocks.",
-      "If the stairs are blocked, stay put and make noise. For fire service, police or ambulance in Bangladesh, call 999.",
+      "If the stairs are blocked, stay put and make noise. In Bangladesh call 999, or 102 for the Fire Service.",
     ]],
   ] as [string, string[]][],
 
@@ -131,6 +132,7 @@ const en = {
     ["Room colours are a comparison, not a chance of survival.", "They mix the test results with our own judgement about glass, gas, shelves and stairs. No room is guaranteed safe."],
     ["No structural engineer has reviewed this yet.", "Do not use it to decide whether a real building is safe. Cracked columns, exposed steel or a leaning building need an engineer now."],
   ],
+  ownLead: ["This is a sketch of your building, not a survey of it.", "It uses the measurements you gave. Anything you did not know, such as column size, steel or concrete strength, is a guess, and so are windows and doors. A real building can be much weaker or stronger than its sketch."],
   sources: "Sources",
   sourceNames: [
     "Six-storey Dhaka building study: floor area, 14 columns, height and steel",
@@ -229,18 +231,18 @@ const bangla: Text = {
   running: (n) => `${bn(n)}টি পরীক্ষামূলক ভূমিকম্প চলছে…`,
   band: { lower: "কম ঝুঁকি", medium: "মাঝারি ঝুঁকি", higher: "বেশি ঝুঁকি" },
   planLabel: "ঝুঁকি অনুযায়ী রং করা ফ্ল্যাটের নকশা", road: "রাস্তার দিক",
-  rooms: {
-    bed1: ["শোবার ঘর ১", "দুই দিকে জানালাসহ বাইরের দেয়াল। আলমারি উল্টে পড়তে পারে।"],
-    bed2: ["শোবার ঘর ২", "দুই দিকে জানালাসহ বাইরের দেয়াল। আলমারি উল্টে পড়তে পারে।"],
-    bed3: ["শোবার ঘর ৩", "দুই দিকে জানালাসহ বাইরের দেয়াল। আলমারি উল্টে পড়তে পারে।"],
-    living: ["বসার ঘর", "রাস্তার দিকে বারান্দার বড় কাচের দরজা।"],
-    dining: ["খাবার ঘর", "ফ্ল্যাটের মাঝখানে, বাইরের দেয়াল থেকে দূরে, আর নিচে ঢোকার মতো টেবিল আছে।"],
-    bath1: ["বাথরুম ১", "ছোট জায়গা, চারদিকে ইটের দেয়াল, টাইলস ও আয়না।"],
-    bath2: ["বাথরুম ২", "ছোট জায়গা, চারদিকে ইটের দেয়াল, টাইলস ও আয়না।"],
-    bath3: ["বাথরুম ৩", "ছোট জায়গা, চারদিকে ইটের দেয়াল, টাইলস ও আয়না।"],
-    store: ["স্টোর", "তাকের ভারী জিনিস গায়ে পড়তে পারে।"],
-    kitchen: ["রান্নাঘর", "গ্যাস, গরম তেল ও ভরা তাক।"],
-    stairs: ["সিঁড়ি ও লিফট", "২০২৫ সালের নভেম্বরে সিঁড়িতে পড়ে ও ভিড়ের চাপে অনেকে আহত হন। কখনো লিফট ব্যবহার করবেন না।"],
+  kinds: { bed: "শোবার ঘর", living: "বসার ঘর", dining: "খাবার ঘর", kitchen: "রান্নাঘর", bath: "বাথরুম", store: "স্টোর", stairs: "সিঁড়ি ও লিফট", other: "অন্য ঘর" },
+  short: { bed: "শোবার ঘর", living: "বসার ঘর", dining: "খাবার ঘর", kitchen: "রান্নাঘর", bath: "বাথরুম", store: "স্টোর", stairs: "সিঁড়ি", other: "ঘর" },
+  note: (kind, outside, balcony) => {
+    const walls = outside === 0 ? "বাইরের দিকে কোনো দেয়াল নেই।" : `${["এক", "দুই", "তিন", "চার"][outside - 1]} দিকে জানালাসহ বাইরের দেয়াল।`;
+    if (kind === "bed") return `${walls} আলমারি উল্টে পড়তে পারে।`;
+    if (kind === "living") return balcony ? "রাস্তার দিকে বারান্দার বড় কাচের দরজা।" : `${walls} ভারী টিভি ও তাক থেকে সাবধান।`;
+    if (kind === "dining") return outside === 0 ? "বাইরের দেয়াল থেকে দূরে, আর নিচে ঢোকার মতো টেবিল আছে।" : `${walls} নিচে ঢোকার মতো টেবিল আছে।`;
+    if (kind === "bath") return "ছোট জায়গা, চারদিকে ইটের দেয়াল, টাইলস ও আয়না।";
+    if (kind === "store") return "তাকের ভারী জিনিস গায়ে পড়তে পারে।";
+    if (kind === "kitchen") return "গ্যাস, গরম তেল ও ভরা তাক।";
+    if (kind === "stairs") return "২০২৫ সালের নভেম্বরে সিঁড়িতে পড়ে ও ভিড়ের চাপে অনেকে আহত হন। কখনো লিফট ব্যবহার করবেন না।";
+    return walls;
   },
 
   escapeTitle: "নিচে নামবেন, ছাদে যাবেন, নাকি যেখানে আছেন সেখানেই থাকবেন?",
@@ -264,13 +266,14 @@ const bangla: Text = {
     ["কাঁপুনির সময়", [
       "হাঁটু গেড়ে নিচু হোন, মজবুত টেবিলের নিচে ঢুকে ধরে থাকুন। টেবিল না থাকলে জানালা থেকে দূরে নিচু হয়ে মাথা ও ঘাড় ঢাকুন।",
       "খাটে থাকলে সেখানেই থাকুন, বালিশ দিয়ে মাথা ঢাকুন।",
-      "সিঁড়ি, বারান্দা, ছাদ ও লিফট থেকে দূরে থাকুন।",
+      "ওপরের তলায় থাকলে সিঁড়ি, বারান্দা, ছাদ ও লিফট থেকে দূরে থাকুন।",
+      "নিচতলায় থাকলে কেবল তখনই বের হোন, যখন খোলা জায়গা কয়েক পা দূরে আর মাথার ওপর কিছু পড়ার ভয় নেই। খোলা পার্কিংয়ের কলামের মাঝে আশ্রয় নেবেন না।",
     ]],
     ["থামার পর", [
       "জুতা পরুন। নাগালে থাকলে গ্যাস বন্ধ করুন।",
       "আগে সিঁড়ি দেখে নিন, তারপর সবাই একসঙ্গে হেঁটে নামুন। দৌড়াবেন না, লিফট ব্যবহার করবেন না।",
       "দেয়াল, রেলিং ও তার থেকে দূরে খোলা জায়গায় যান। আবার কাঁপুনি হতে পারে।",
-      "সিঁড়ি বন্ধ থাকলে সেখানেই থাকুন ও শব্দ করুন। ফায়ার সার্ভিস, পুলিশ বা অ্যাম্বুলেন্সের জন্য ৯৯৯ নম্বরে ফোন করুন।",
+      "সিঁড়ি বন্ধ থাকলে সেখানেই থাকুন ও শব্দ করুন। ৯৯৯ নম্বরে, অথবা ফায়ার সার্ভিসের ১০২ নম্বরে ফোন করুন।",
     ]],
   ],
 
@@ -282,6 +285,7 @@ const bangla: Text = {
     ["ঘরের রং শুধু তুলনা, বেঁচে যাওয়ার সম্ভাবনা নয়।", "পরীক্ষার ফলের সঙ্গে কাচ, গ্যাস, তাক ও সিঁড়ি নিয়ে আমাদের নিজস্ব বিবেচনা মেশানো হয়েছে। কোনো ঘরই নিশ্চিতভাবে নিরাপদ নয়।"],
     ["কোনো স্ট্রাকচারাল প্রকৌশলী এখনো এটি যাচাই করেননি।", "আসল কোনো ভবন নিরাপদ কি না তা ঠিক করতে এটি ব্যবহার করবেন না। কলামে ফাটল, বেরিয়ে থাকা রড বা হেলে পড়া ভবন হলে এখনই প্রকৌশলী দেখান।"],
   ],
+  ownLead: ["এটি আপনার ভবনের একটি আঁকা রূপ, জরিপ নয়।", "আপনার দেওয়া মাপ ব্যবহার করা হয়েছে। যা আপনি জানেন না, যেমন কলামের মাপ, রড বা কংক্রিটের শক্তি, তা অনুমান। জানালা ও দরজাও অনুমান। আসল ভবন এর চেয়ে অনেক দুর্বল বা মজবুত হতে পারে।"],
   sources: "তথ্যসূত্র",
   sourceNames: [
     "ঢাকার ছয়তলা ভবনের গবেষণা: আয়তন, ১৪টি কলাম, উচ্চতা ও রড",
@@ -319,3 +323,11 @@ export function restoreLang() {
 }
 
 export const useText = (): Text => (useLang((s) => s.lang) === "bn" ? bangla : en);
+
+/** "Bedroom 2", or just "Kitchen" when there is one. */
+export const roomName = (t: Text, r: Pick<Room, "kind" | "number">, short = false) => `${(short ? t.short : t.kinds)[r.kind]}${r.number ? ` ${t.num(r.number)}` : ""}`;
+
+export function roomNote(t: Text, plan: Plan, r: Room) {
+  const outside = [r.z1 < 0.01, r.x1 < 0.01, r.z2 > plan.depth - 0.01, r.x2 > plan.width - 0.01].filter(Boolean).length;
+  return t.note(r.kind, outside, plan.balconies.some((b) => r.z1 < 0.01 && b.x1 > r.x1 - 0.01 && b.x2 < r.x2 + 0.01));
+}

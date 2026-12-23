@@ -1,4 +1,5 @@
 "use client";
+import { useSim } from "@/lib/store";
 import { useText } from "@/lib/text";
 
 /** In the same order as `sourceNames` in lib/text.ts. */
@@ -20,8 +21,9 @@ const LINKS = [
 ];
 
 export default function Method() {
-  const t = useText();
-  const lines = (from: number, to: number) => t.method.slice(from, to).map(([lead, rest]) => <p key={lead}><b>{lead}</b> {rest}</p>);
+  const t = useText(), own = useSim((s) => s.own);
+  const method = own ? [t.ownLead, ...t.method.slice(1)] : t.method;
+  const lines = (from: number, to: number) => method.slice(from, to).map(([lead, rest]) => <p key={lead}><b>{lead}</b> {rest}</p>);
   return (
     <footer className="method" id="method">
       <div className="wrap">

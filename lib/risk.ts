@@ -1,4 +1,4 @@
-import { Config, COLUMNS, Quality, ROOMS, Room } from "./building";
+import { Config, Quality, Room, RoomKind } from "./building";
 import { analyse, run } from "./engine";
 
 export const RUNS = 20;
@@ -26,7 +26,7 @@ export function* ensemble(cfg: Config): Generator<Ensemble, Ensemble> {
     done: 0, total: RUNS * 3, collapses: { weak: null, typical: null, strong: null },
     crushed: Array(cfg.floors).fill(0), first: Array(cfg.floors).fill(0),
     wall: Array.from({ length: cfg.floors }, () => ({})), parapet: 0,
-    column: COLUMNS.map(() => 0), ready: false,
+    column: cfg.plan.columns.map(() => 0), ready: false,
   };
   const order = [cfg.quality, ...QUALITIES.filter((q) => q !== cfg.quality)];
   for (const quality of order) {
@@ -58,6 +58,9 @@ export function* ensemble(cfg: Config): Generator<Ensemble, Ensemble> {
   return out;
 }
 
+/** Dangers the structural run does not see: glass, gas, tiles, shelves, stairs. Judgement values. */
+const HAZARD: Record<RoomKind, number> = { bed: 0.1, living: 0.08, dining: 0, kitchen: 0.2, bath: 0.08, store: 0.14, stairs: 0.4, other: 0.08 };
+
 export type Band = "lower" | "medium" | "higher";
 export const band = (score: number): Band => (score < 0.18 ? "lower" : score < 0.45 ? "medium" : "higher");
 
@@ -80,21 +83,22 @@ export function roomRisks(cfg: Config, e: Ensemble, storey: number): RoomRisk[] 
   const below = e.first.slice(0, storey).reduce((a, b) => a + b, 0);
   const structure = union(crushed * 0.9, Math.max(0, below - crushed) * 0.45);
   const shake = Math.min(1, cfg.pga / 0.25);
-  return ROOMS.map((room) => {
+  const outside = new Set(cfg.plan.walls.walled.filter((w) => w.exterior).map((w) => w.id));
+  return cfg.plan.rooms.map((room) => {
     const falls = room.walls.map((id) => ({ id, p: e.wall[storey]?.[id] ?? 0 }));
-    const walls = falls.reduce((sum, f) => sum + f.p * (/^(front|back|left|right)/.test(f.id) ? 1.1 : 0.9), 0) / room.walls.length;
-    const score = union(structure, walls * 0.7, room.hazard * shake * 1.4);
-    return { room, score, band: band(score), spot: calmSpot(room, falls) };
+    const walls = falls.reduce((sum, f) => sum + f.p * (outside.has(f.id) ? 1.1 : 0.9), 0) / room.walls.length;
+    const score = union(structure, walls * 0.7, HAZARD[room.kind] * shake * 1.4);
+    return { room, score, band: band(score), spot: calmSpot(cfg.plan, room, falls) };
   }).sort((a, b) => a.score - b.score);
 }
 
 /** The point in a room furthest from outside walls and from the bricks most likely to fall. */
-function calmSpot(room: Room, falls: { id: string; p: number }[]) {
+function calmSpot(plan: { width: number; depth: number }, room: Room, falls: { id: string; p: number }[]) {
   const p = new Map(falls.map((f) => [f.id, f.p]));
   const sides: [number, "x" | "z", string][] = [
     [room.x1, "x", "x1"], [room.x2, "x", "x2"], [room.z1, "z", "z1"], [room.z2, "z", "z2"],
   ];
-  const outside = (axis: string, v: number) => (axis === "x" ? v === 0 || v === 14.4 : v === 0 || v === 10.8);
+  const outside = (axis: string, v: number) => v < 0.01 || v > (axis === "x" ? plan.width : plan.depth) - 0.01;
   const worst = Math.max(...p.values(), 0);
   let best = { x: (room.x1 + room.x2) / 2, z: (room.z1 + room.z2) / 2 };
   let bestScore = -Infinity;
