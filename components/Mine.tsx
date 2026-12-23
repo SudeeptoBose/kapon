@@ -17,6 +17,8 @@ export default function Mine() {
   const draft = useSim((s) => s.draft), own = useSim((s) => s.own);
   const { useOwn: show, useSample: example } = useSim.getState();
   const [open, setOpen] = useState(false);
+  // Answers from a form that was closed before the end.
+  const [kept, setKept] = useState<Draft | null>(null);
   return (
     <div className="mine">
       {own && <p>{f.yours}</p>}
@@ -24,12 +26,12 @@ export default function Mine() {
         <button className="go" onClick={() => setOpen(true)}>{draft ? f.edit : f.open}</button>
         {draft && <button onClick={() => (own ? example() : show(draft))}>{own ? f.sample : f.mine}</button>}
       </div>
-      {open && <Form first={draft ?? newDraft()} close={() => setOpen(false)} done={(d) => { setOpen(false); show(d); scrollTo({ top: 0 }); }} />}
+      {open && <Form first={kept ?? draft ?? newDraft()} close={(d) => { setKept(d); setOpen(false); }} done={(d) => { setKept(null); setOpen(false); show(d); scrollTo({ top: 0 }); }} />}
     </div>
   );
 }
 
-function Form({ first, close, done }: { first: Draft; close: () => void; done: (d: Draft) => void }) {
+function Form({ first, close, done }: { first: Draft; close: (d: Draft) => void; done: (d: Draft) => void }) {
   const f = useFormText(), t = useText();
   const [d, setDraft] = useState(first), [step, setStep] = useState(0), [picked, setPicked] = useState<Path | null>(null);
   const dialog = useRef<HTMLDialogElement>(null), body = useRef<HTMLDivElement>(null);
@@ -47,7 +49,7 @@ function Form({ first, close, done }: { first: Draft; close: () => void; done: (
   };
   const props = { d, change, f, t };
   return (
-    <dialog ref={dialog} className="form" aria-labelledby="form-title" onClose={close}>
+    <dialog ref={dialog} className="form" aria-labelledby="form-title" onClose={() => close(d)}>
       <div className="form-top">
         <h2 id="form-title">{f.title}</h2>
         <nav aria-label={f.title}>
