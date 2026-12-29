@@ -3,6 +3,8 @@
   color-scheme: light;
 }
 * { box-sizing: border-box; min-width: 0; }
+/* iPhones: pulling down at the top must not reload the page (Safari and Chrome) */
+html { overscroll-behavior-y: none; }
 html { scroll-behavior: smooth; }
 body { margin: 0; background: var(--mint); color: var(--ink); font: 17px/1.5 var(--anek), "Hind Siliguri", system-ui, sans-serif; overflow-x: clip; }
 h1, h2, h3, p, ul, ol, fieldset { margin: 0; padding: 0; border: 0; }
