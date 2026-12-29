@@ -133,6 +133,7 @@ const en = {
     ["No structural engineer has reviewed this yet.", "Do not use it to decide whether a real building is safe. Cracked columns, exposed steel or a leaning building need an engineer now."],
   ],
   ownLead: ["This is a sketch of your building, not a survey of it.", "It uses the measurements you gave. Anything you did not know, such as column size, steel or concrete strength, is a guess, and so are windows and doors. A real building can be much weaker or stronger than its sketch."],
+  madeBy: "Made by",
   sources: "Sources",
   sourceNames: [
     "Six-storey Dhaka building study: floor area, 14 columns, height and steel",
@@ -286,6 +287,7 @@ const bangla: Text = {
     ["কোনো স্ট্রাকচারাল প্রকৌশলী এখনো এটি যাচাই করেননি।", "আসল কোনো ভবন নিরাপদ কি না তা ঠিক করতে এটি ব্যবহার করবেন না। কলামে ফাটল, বেরিয়ে থাকা রড বা হেলে পড়া ভবন হলে এখনই প্রকৌশলী দেখান।"],
   ],
   ownLead: ["এটি আপনার ভবনের একটি আঁকা রূপ, জরিপ নয়।", "আপনার দেওয়া মাপ ব্যবহার করা হয়েছে। যা আপনি জানেন না, যেমন কলামের মাপ, রড বা কংক্রিটের শক্তি, তা অনুমান। জানালা ও দরজাও অনুমান। আসল ভবন এর চেয়ে অনেক দুর্বল বা মজবুত হতে পারে।"],
+  madeBy: "বানিয়েছেন",
   sources: "তথ্যসূত্র",
   sourceNames: [
     "ঢাকার ছয়তলা ভবনের গবেষণা: আয়তন, ১৪টি কলাম, উচ্চতা ও রড",

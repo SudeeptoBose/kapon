@@ -36,6 +36,7 @@ export default function Method() {
             <ul>{LINKS.map((href, i) => <li key={href}><a href={href}>{t.sourceNames[i]}</a></li>)}</ul>
           </div>
         </div>
+        <p className="maker">{t.madeBy} <a href="https://studio.sudeeptobose.com" target="_blank" rel="noopener" lang="en" translate="no">Sudeepto Bose, Really Tired Studios</a></p>
       </div>
     </footer>
   );
